@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GeoLens | Weather Model Explorer</title>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <style>
+        :root {
+            --primary: #3498db;
+            --accent: #2ecc71;
+            --bg-dark: #12181f;
+            --sidebar-bg: #1c2630;
+            --text: #f1f2f6;
+            --shadow: 0 4px 15px rgba(0,0,0,0.5);
+        }
+
+        html, body {
+            margin: 0; padding: 0; height: 100%; width: 100%;
+            overflow: hidden; font-family: 'Inter', -apple-system, sans-serif;
+            background: var(--bg-dark); color: var(--text);
+        }
+
+        .app-container { display: flex; height: 100vh; width: 100vw; }
+
+        #sidebar {
+            width: 420px;
+            background: var(--sidebar-bg);
+            display: flex;
+            flex-direction: column;
+            z-index: 1001;
+            box-shadow: var(--shadow);
+            border-right: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .header { padding: 20px; background: rgba(0,0,0,0.3); border-bottom: 1px solid rgba(255,255,255,0.1); }
+        .header h1 { margin: 0; font-size: 1.2rem; color: var(--accent); letter-spacing: 2px; }
+
+        #map { flex: 1; height: 100%; background: #0b0e11; }
+
+        .content-section { padding: 15px; overflow-y: auto; flex-grow: 1; }
+        h3 { font-size: 0.75rem; text-transform: uppercase; color: #7f8c8d; margin: 20px 0 10px 0; letter-spacing: 1px; }
+
+        .input-box {
+            width: 100%; padding: 10px; border-radius: 4px; border: 1px solid #2c3e50;
+            background: #0d1218; color: white; margin-bottom: 8px; box-sizing: border-box;
+        }
+
+        button {
+            width: 100%; padding: 10px; border-radius: 4px; border: none;
+            background: var(--primary); color: white; font-weight: 600; cursor: pointer;
+        }
+
+        /* Quick Examples Grid */
+        .examples { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; margin-bottom: 10px; }
+        .example-btn {
+            background: #2c3e50; border: 1px solid rgba(255,255,255,0.05);
+            font-size: 0.7rem; padding: 6px; color: #bdc3c7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .example-btn:hover { background: #34495e; color: #fff; }
+
+        /* Opacity & Controls */
+        .control-panel { background: rgba(0,0,0,0.2); padding: 12px; border-radius: 6px; margin-bottom: 15px; }
+        .control-row { display: flex; justify-content: space-between; font-size: 0.8rem; margin-bottom: 5px; }
+        input[type=range] { width: 100%; accent-color: var(--accent); }
+
+        /* Hierarchical List Styles */
+        #layerList { padding: 0; margin: 0; }
+        .group-container { margin-bottom: 5px; border-radius: 4px; overflow: hidden; background: rgba(255,255,255,0.02); }
+        .group-header {
+            padding: 10px; background: rgba(255,255,255,0.05); cursor: pointer;
+            font-weight: bold; font-size: 0.85rem; display: flex; justify-content: space-between;
+        }
+        .group-content { padding: 5px 0; display: none; }
+        .group-content.open { display: block; }
+
+        .layer-item {
+            padding: 8px 15px; cursor: pointer; font-size: 0.8rem;
+            border-bottom: 1px solid rgba(255,255,255,0.03); transition: 0.2s;
+        }
+        .layer-item:hover { background: rgba(52, 152, 219, 0.2); }
+        .layer-item.active { background: rgba(46, 204, 113, 0.2); color: var(--accent); font-weight: bold; }
+        
+        #status { font-size: 0.75rem; padding: 5px; color: #95a5a6; }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <div id="sidebar">
+        <div class="header"><h1>GEOLENS PRO</h1></div>
+        
+        <div class="content-section">
+            <h3>Weatherzone Models</h3>
+            <div class="examples">
+                <button class="example-btn" onclick="loadExample('https://geo.weatherzone.com.au/visual-weather/ecmwf')">ECMWF</button>
+                <button class="example-btn" onclick="loadExample('https://geo.weatherzone.com.au/visual-weather/access-g')">ACCESS-G</button>
+                <button class="example-btn" onclick="loadExample('https://geo.weatherzone.com.au/visual-weather/ukmo')">UKMO</button>
+                <button class="example-btn" onclick="loadExample('https://geo.weatherzone.com.au/visual-weather/gfs')">GFS</button>
+                <button class="example-btn" onclick="loadExample('https://geo.weatherzone.com.au/visual-weather/access-s')">ACCESS-S</button>
+                <button class="example-btn" onclick="loadExample('https://geo.weatherzone.com.au/visual-weather/access-c-bn')">ACCESS-C Brisbane</button>
+                <button class="example-btn" onclick="loadExample('https://geo.weatherzone.com.au/visual-weather/access-c-sy')">ACCESS-C Sydney</button>
+                <button class="example-btn" onclick="loadExample('https://geo.weatherzone.com.au/visual-weather/access-c-vt')">ACCESS-C Victoria</button>
+                <button class="example-btn" onclick="loadExample('https://geo.weatherzone.com.au/visual-weather/access-c-ph')">ACCESS-C Perth</button>
+                <button class="example-btn" onclick="loadExample('https://geo.weatherzone.com.au/visual-weather/access-c-dn')">ACCESS-C Darwin</button>
+                <button class="example-btn" onclick="loadExample('https://geo.weatherzone.com.au/visual-weather/access-c-nq')">ACCESS-C North QLD</button>
+            </div>
+
+            <input type="text" id="urlInput" class="input-box" placeholder="Custom WMS URL..." />
+            <button id="connectBtn">Connect Service</button>
+            <div id="status">Ready.</div>
+
+            <div class="control-panel">
+                <div class="control-row"><span>Opacity</span><span id="opacityVal">50%</span></div>
+                <input type="range" id="opacitySlider" min="0" max="100" value="50">
+            </div>
+
+            <h3>Layers Hierarchy</h3>
+            <div id="layerList"></div>
+        </div>
+    </div>
+
+    <div id="map"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+    const map = L.map('map', { zoomControl: false }).setView([-27.5, 152.9], 5);
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; CARTO'
+    }).addTo(map);
+
+    let currentWmsLayer = null;
+    let globalOpacity = 0.7;
+
+    function loadExample(url) {
+        document.getElementById('urlInput').value = url;
+        document.getElementById('connectBtn').click();
+    }
+
+    document.getElementById('opacitySlider').oninput = (e) => {
+        globalOpacity = e.target.value / 100;
+        document.getElementById('opacityVal').innerText = e.target.value + '%';
+        if (currentWmsLayer) currentWmsLayer.setOpacity(globalOpacity);
+    };
+
+    document.getElementById('connectBtn').onclick = async () => {
+        const baseUrl = document.getElementById('urlInput').value.trim();
+        const status = document.getElementById('status');
+        const list = document.getElementById('layerList');
+
+        if (!baseUrl) return;
+        status.innerHTML = "📡 Loading Groups...";
+        list.innerHTML = "";
+
+        const capUrl = `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}SERVICE=WMS&REQUEST=GetCapabilities`;
+
+        try {
+            const response = await fetch(capUrl);
+            const xmlText = await response.text();
+            const xml = new DOMParser().parseFromString(xmlText, "text/xml");
+            
+            // Get the root layers (groups)
+            const rootLayers = xml.querySelectorAll('Capability > Layer > Layer');
+
+            rootLayers.forEach(groupNode => {
+                const groupTitle = groupNode.querySelector('Title')?.textContent || "Uncategorized";
+                const subLayers = groupNode.querySelectorAll('Layer');
+
+                if (subLayers.length > 0) {
+                    createGroupUI(groupTitle, subLayers, baseUrl, list);
+                } else {
+                    // It's a single top-level layer
+                    createLayerUI(groupNode, baseUrl, list);
+                }
+            });
+
+            status.innerHTML = "✅ Service Loaded.";
+        } catch (err) {
+            status.innerHTML = "❌ Fetch failed (CORS/URL error).";
+        }
+    };
+
+    function createGroupUI(title, layers, baseUrl, container) {
+        const wrap = document.createElement('div');
+        wrap.className = 'group-container';
+        
+        const head = document.createElement('div');
+        head.className = 'group-header';
+        head.innerHTML = `<span>📂 ${title}</span><span>▾</span>`;
+        
+        const body = document.createElement('div');
+        body.className = 'group-content';
+
+        head.onclick = () => body.classList.toggle('open');
+
+        layers.forEach(lyr => createLayerUI(lyr, baseUrl, body));
+        
+        wrap.appendChild(head);
+        wrap.appendChild(body);
+        container.appendChild(wrap);
+    }
+
+    function createLayerUI(node, baseUrl, container) {
+        const name = node.querySelector('Name')?.textContent;
+        if (!name) return;
+
+        const title = node.querySelector('Title')?.textContent || name;
+        const timeDim = node.querySelector('Dimension[name="time"]')?.textContent;
+
+        const item = document.createElement('div');
+        item.className = 'layer-item';
+        item.innerHTML = `<b>${title}</b>`;
+        
+        if (timeDim) {
+            item.innerHTML += `<div style="font-size:0.65rem; color:#f39c12;">⏱ Temporal Data Available</div>`;
+        }
+
+        item.onclick = (e) => {
+            e.stopPropagation();
+            document.querySelectorAll('.layer-item').forEach(el => el.classList.remove('active'));
+            item.classList.add('active');
+
+            if (currentWmsLayer) map.removeLayer(currentWmsLayer);
+
+            // Leaflet handles WMS Time automatically if you pass it in params, 
+            // but here we default to the most recent/specified in XML
+            currentWmsLayer = L.tileLayer.wms(baseUrl, {
+                layers: name,
+                format: 'image/png',
+                transparent: true,
+                opacity: globalOpacity,
+                version: '1.3.0'
+            }).addTo(map);
+        };
+
+        container.appendChild(item);
+    }
+
+    setTimeout(() => map.invalidateSize(), 500);
+</script>
+</body>
+</html>
